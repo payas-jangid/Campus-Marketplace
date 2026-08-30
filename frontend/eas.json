@@ -14,7 +14,8 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://campus-marketplace-api3.onrender.com"
+        "EXPO_PUBLIC_API_URL": "https://campus-marketplace-api3.onrender.com/api",
+        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY":"pk_test_Y3VyaW91cy1sYWR5YnVnLTQ2LmNsZXJrLmFjY291bnRzLmRldiQ"
       }
     },
     "production": {
