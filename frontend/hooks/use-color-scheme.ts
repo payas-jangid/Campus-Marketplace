@@ -1,1 +1,12 @@
-export { useColorScheme } from 'react-native';
+import { useColorScheme as useRNColorScheme } from "react-native";
+import { useThemeStore } from "@/store/useThemeStore";
+
+export function useColorScheme() {
+  const systemScheme = useRNColorScheme();
+  const mode = useThemeStore((state) => state.mode);
+
+  if (mode === "light" || mode === "dark") {
+    return mode;
+  }
+  return systemScheme ?? "light";
+}

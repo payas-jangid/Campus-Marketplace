@@ -8,15 +8,17 @@ import express, {
 import cors from "cors";
 import { createServer } from "http";
 import { Server } from "socket.io";
-import { clerkClient,clerkMiddleware } from "@clerk/express";
+import { clerkMiddleware } from "@clerk/express";
 import { verifyToken } from "@clerk/backend";
-import "./config/redis.js"
+import "./config/redis.js";
 
 import authRoutes from "./routes/auth.routes.js";
 import webhookRoutes from "./routes/webhook.routes.js";
 import itemRoutes from "./routes/item.routes.js";
 import chatRoutes from "./routes/chat.routes.js";
 import { prisma } from "./config/db.js";
+import { setIO } from "./config/socket.js";
+import { invalidateCachePattern } from "./utils/cacheInvalidator.js";
 
 const app = express();
 const httpServer = createServer(app);
@@ -24,6 +26,7 @@ const httpServer = createServer(app);
 export const io = new Server(httpServer, {
   cors: { origin: "*", methods: ["GET", "POST"] },
 });
+setIO(io);
 
 app.use(cors());
 
@@ -40,21 +43,19 @@ io.use(async (socket, next) => {
     const token = socket.handshake.auth.token;
     if (!token) return next(new Error("Authentication error: Token missing"));
 
-    // Verify the Clerk token
     const decoded = await verifyToken(token, {
       secretKey: process.env.CLERK_SECRET_KEY,
     });
 
-    // Find the real Database UUID
     const dbUser = await prisma.user.findUnique({
       where: { clerkId: decoded.sub },
-      select: { id: true },
+      select: { id: true, name: true },
     });
 
     if (!dbUser) return next(new Error("User not found in database"));
 
-    // Attach the verified ID to the socket
     socket.data.userId = dbUser.id;
+    socket.data.userName = dbUser.name;
     next();
   } catch (error) {
     console.error("Socket Auth Error:", error);
@@ -63,30 +64,90 @@ io.use(async (socket, next) => {
 });
 
 io.on("connection", (socket) => {
-  console.log(
-    "User connected:",
-    socket.id,
-    "Verified DB User:",
-    socket.data.userId,
-  );
+  const userId = socket.data.userId as string;
+  socket.join(`user:${userId}`);
 
-  socket.on("join_room", (chatId) => {
-    socket.join(chatId);
+  socket.on("join_room", async (chatId: string) => {
+    try {
+      if (!chatId || typeof chatId !== "string") return;
+
+      const chat = await prisma.chat.findUnique({
+        where: { id: chatId },
+        select: { buyerId: true, sellerId: true },
+      });
+
+      if (!chat) return;
+      if (chat.buyerId !== userId && chat.sellerId !== userId) return;
+
+      socket.join(chatId);
+    } catch (err) {
+      console.error("Error joining room:", err);
+    }
+  });
+
+  socket.on("typing_start", (chatId: string) => {
+    if (!chatId || typeof chatId !== "string") return;
+    if (socket.rooms.has(chatId)) {
+      socket.to(chatId).emit("user_typing", {
+        chatId,
+        userId,
+        name: socket.data.userName,
+      });
+    }
+  });
+
+  socket.on("typing_stop", (chatId: string) => {
+    if (!chatId || typeof chatId !== "string") return;
+    if (socket.rooms.has(chatId)) {
+      socket.to(chatId).emit("user_stop_typing", {
+        chatId,
+        userId,
+      });
+    }
   });
 
   socket.on("send_message", async (data) => {
-    const { chatId, content, type, offerAmount } = data;
-    const verifiedSenderId = socket.data.userId;
+    const { chatId, content, type, offerAmount } = data ?? {};
+    const verifiedSenderId = userId;
+
     try {
+      if (!chatId || typeof chatId !== "string") return;
+
+      const chat = await prisma.chat.findUnique({
+        where: { id: chatId },
+        include: {
+          item: { select: { id: true, status: true } },
+        },
+      });
+
+      if (!chat) return;
+      if (chat.buyerId !== verifiedSenderId && chat.sellerId !== verifiedSenderId) {
+        return;
+      }
+
+      const msgType = type === "OFFER" ? "OFFER" : "TEXT";
+      const cleanContent =
+        typeof content === "string" ? content.trim() : "";
+
+      if (msgType === "TEXT" && !cleanContent) return;
+
+      let parsedAmount: number | null = null;
+      if (msgType === "OFFER") {
+        parsedAmount = Number(offerAmount);
+        if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) return;
+      }
 
       const savedMessage = await prisma.message.create({
         data: {
           chatId,
-          senderId : verifiedSenderId,
-          content,
-          type: type || "TEXT",
-          offerAmount: offerAmount ? parseFloat(offerAmount) : null,
-          offerStatus: type === "OFFER" ? "PENDING" : null,
+          senderId: verifiedSenderId,
+          content:
+            msgType === "OFFER"
+              ? cleanContent || `Offered ₹${parsedAmount}`
+              : cleanContent,
+          type: msgType,
+          offerAmount: parsedAmount,
+          offerStatus: msgType === "OFFER" ? "PENDING" : null,
         },
         include: {
           sender: {
@@ -98,14 +159,25 @@ io.on("connection", (socket) => {
           },
         },
       });
+
+      if (msgType === "OFFER" && chat.item.status === "AVAILABLE") {
+        await prisma.item.update({
+          where: { id: chat.item.id },
+          data: { status: "NEGOTIATING" },
+        });
+        await invalidateCachePattern("cache:/api/items*");
+      }
+
       io.to(chatId).emit("receive_message", savedMessage);
+      io.to(`user:${chat.buyerId}`).emit("inbox_updated", { chatId });
+      io.to(`user:${chat.sellerId}`).emit("inbox_updated", { chatId });
     } catch (err) {
       console.error("Failed to save message via socket:", err);
     }
   });
 
   socket.on("disconnect", () => {
-    console.log("🔥 User disconnected:", socket.id);
+    console.log("User disconnected:", socket.id);
   });
 });
 

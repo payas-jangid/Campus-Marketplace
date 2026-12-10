@@ -1,24 +1,28 @@
-import axios from "axios";
-import { useAuth } from "@clerk/clerk-expo";
+import { create } from "axios";
+import { useAuth } from "@clerk/expo";
+import { API_BASE_URL } from "@/services/api";
 
-export const API_BASE_URL = "http://localhost:5000/api";
-
-export const api = axios.create({
-    baseURL : API_BASE_URL
-})
+export const api = create({
+  baseURL: `${API_BASE_URL}/api`,
+  headers: {
+    "ngrok-skip-browser-warning": "true",
+  },
+});
 
 export const useApiClient = () => {
-    const {getToken} = useAuth();
+  const { getToken } = useAuth();
 
-    const getAuthClient = async () => {
-        const token = await getToken();
+  const getAuthClient = async () => {
+    const token = await getToken();
 
-        return axios.create({
-            baseURL: API_BASE_URL,
-            headers:{
-                Authorization: `Bearer ${token}`
-            },
-        });
-    }
-    return {getAuthClient}
-}
+    return create({
+      baseURL: `${API_BASE_URL}/api`,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "ngrok-skip-browser-warning": "true",
+      },
+    });
+  };
+
+  return { getAuthClient };
+};

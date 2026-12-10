@@ -1,9 +1,16 @@
+import React from "react";
+import { Platform } from "react-native";
 import { Tabs, Redirect } from "expo-router";
 import { useAuth } from "@clerk/expo";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useColorScheme } from "@/hooks/use-color-scheme";
 
 export default function TabLayout() {
   const { isSignedIn, isLoaded } = useAuth();
+  const colorScheme = useColorScheme();
+  const insets = useSafeAreaInsets();
+  const isDark = colorScheme === "dark";
 
   if (!isLoaded) {
     return null;
@@ -17,41 +24,39 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: "white",
+        tabBarActiveTintColor: isDark ? "#818cf8" : "#4f46e5",
+        tabBarInactiveTintColor: isDark ? "#94a3b8" : "#64748b",
         tabBarStyle: {
           position: "absolute",
-          bottom: 25,
-          marginLeft: 30,
-          borderRadius: 40,
-          //backgroundColor:"white",
-          width:300,
-          maxHeight: 105,
-          flexDirection: "row",
-          alignItems: "center",
-          alignSelf:"auto",
-          shadowColor: "#000",
-          shadowOffset: { width: 0, height: 4 },
-          shadowOpacity: 0.1,
-          shadowRadius: 10,
-          elevation: 5,
-          borderTopWidth: 0,
+          bottom: Math.max(insets.bottom, 14),
+          left: 16,
+          right: 16,
+          maxWidth: 480,
+          marginHorizontal: Platform.OS === "web" ? "auto" : 0,
+          height: 64,
+          borderRadius: 32,
+          backgroundColor: isDark ? "rgba(15, 23, 42, 0.96)" : "rgba(255, 255, 255, 0.96)",
+          borderTopWidth: 1,
+          borderWidth: 1,
+          borderColor: isDark ? "#1e293b" : "#e2e8f0",
+          shadowColor: "#0f172a",
+          shadowOffset: { width: 0, height: 8 },
+          shadowOpacity: isDark ? 0.35 : 0.08,
+          shadowRadius: 16,
+          elevation: 8,
+          paddingBottom: 6,
+          paddingTop: 6,
           paddingHorizontal: 10,
         },
         tabBarItemStyle: {
-          flex: 1,
-          height: 45,
+          borderRadius: 24,
           justifyContent: "center",
-          //backgroundColor:"white",
-          
           alignItems: "center",
         },
         tabBarLabelStyle: {
-          fontSize: 9,
+          fontSize: 11,
+          fontWeight: "600",
           marginTop: 2,
-        },
-        tabBarIconStyle: {
-          marginTop: 4,
-          //backgroundColor:"white"
         },
         tabBarHideOnKeyboard: true,
       }}
@@ -60,17 +65,38 @@ export default function TabLayout() {
         name="index"
         options={{
           title: "Home",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="home-outline" size={size} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "home" : "home-outline"}
+              size={22}
+              color={color}
+            />
           ),
         }}
       />
       <Tabs.Screen
         name="create"
         options={{
-          title: "Post",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="add-circle-outline" size={size} color={color} />
+          title: "Sell",
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "add-circle" : "add-circle-outline"}
+              size={24}
+              color={color}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="chats"
+        options={{
+          title: "Inbox",
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "chatbubbles" : "chatbubbles-outline"}
+              size={22}
+              color={color}
+            />
           ),
         }}
       />
@@ -78,17 +104,12 @@ export default function TabLayout() {
         name="profile"
         options={{
           title: "Profile",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="person-outline" size={size} color={color} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="chats"
-        options={{
-          title: "chats",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="chatbox-outline" size={size} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "person" : "person-outline"}
+              size={22}
+              color={color}
+            />
           ),
         }}
       />

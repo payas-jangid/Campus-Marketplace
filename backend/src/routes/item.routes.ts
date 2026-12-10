@@ -3,6 +3,7 @@ import {
   getItem,
   getItemById,
   createItem,
+  updateItem,
   getCategories,
   getSellerItems,
   updateItemStatus,
@@ -25,6 +26,7 @@ router.get("/categories", checkCache(3600), getCategories);
 router.get("/", checkCache(300), getItem);
 router.get("/me", requireAuthUser, getSellerItems);
 router.get("/:id", checkCache(300), getItemById);
+router.patch("/:id", requireAuthUser, upload.array("images", 5), updateItem);
 router.patch("/:id/status", requireAuthUser, updateItemStatus);
 router.delete("/:id", requireAuthUser, deleteItem);
 
